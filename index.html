@@ -3744,7 +3744,7 @@ $("tracker").onclick=function(){if(mode==="play")openMisi()};
    LEMARI
    ================================================================= */
 var lCat="atasan",lSetup=false;
-function openLemari(setup){lSetup=setup;setMode("lemari");$("lemari").classList.add("show");$("lNameWrap").style.display=setup?"block":"none";$("lName").value=CL?CL.nama:(P.name||"");$("lName").readOnly=!!CL;
+function openLemari(setup){lSetup=setup;setMode("lemari");$("lemari").classList.add("show");$("lNameWrap").style.display=setup?"block":"none";$("lName").value=CL?CL.nama:(P.name||"");$("lName").readOnly=!!CL || (!!(window.zvPinHas&&P.name&&window.zvPinHas(P.name))); if($("lName").readOnly){$("lName").placeholder="Nama dipilih dari daftar kelas";}
  $("lTitle").textContent=setup?"✨ Buat Karaktermu":"👕 Lemari Gaya";$("lDone").textContent=setup?"▶ Masuk Kota":"Selesai";
  if(avatar){avatar.visible=true;avatar.rotation.y=yaw}renderLemari();hud()}
 function renderLemari(){
@@ -3797,7 +3797,7 @@ $("bWorld").onclick=function(){if(mode==="play")openWorld()};
 function closeTop(){if($("tourDim").style.display==="block"){$("tourSkip").click();return}if($("ovLic").classList.contains("show"))return $("licClose").click();if($("emoPanel").classList.contains("show"))return $("emoPanel").classList.remove("show");if($("ovOnline").classList.contains("show"))return $("oClose").click();if($("ovTanRes").classList.contains("show"))return $("trClose").click();if($("ovTan").classList.contains("show"))return $("tClose").click();if($("ovFact").classList.contains("show"))return $("fOk").click();if($("ovZone").classList.contains("show"))return $("zClose").click();if($("ovWorld").classList.contains("show"))return $("wClose").click();if($("ovJoin").classList.contains("show"))return $("jClose").click();if($("ovDash").classList.contains("show"))return $("dClose").click();if($("ovGedung").classList.contains("show"))return $("gdClose").click();if($("ovGuru").classList.contains("show"))return $("gClose").click();if($("ovMisi").classList.contains("show"))return $("mClose").click();if($("ovSet").classList.contains("show"))return $("sClose").click();if($("ovResult").classList.contains("show"))return $("rClose").click();if($("ovNpc").classList.contains("show"))return $("nNo").click();if($("lemari").classList.contains("show")&&!lSetup)return $("lDone").click();if($("ovPause").classList.contains("show"))return resumeGame();if(mode==="play")openPause()}
 function landingStats(){try{pdpUI()}catch(e){}var n=0;data.mapel.forEach(function(m){n+=m.soal.length});$("stMapel").textContent=data.mapel.length;$("stSoal").textContent=n;$("stMisi").textContent=vis().length;$("stItem").textContent=ITEMS.length}
 function goLanding(){setMode("landing");$("hud").classList.remove("show");$("lemari").classList.remove("show");$("landing").classList.remove("hide");if(avatar)avatar.visible=false;landingStats()}
-function enterGame(){if(!renderer){toast("Perangkat ini belum mendukung grafis 3D");return}if(isStandalone()&&!isFull())goFull();
+function enterGame(){if(zvNeedStudentName()){zvAskPickFirst();return}if(!renderer){toast("Perangkat ini belum mendukung grafis 3D");return}if(isStandalone()&&!isFull())goFull();
  tone(1,0.01);$("landing").classList.add("hide");pos.set(CUR.spawn[0],CUR.spawn[1],CUR.spawn[2]);heading=0;yaw=Math.PI;
  if(!avatar)rebuildAvatar();avatar.visible=true;avatar.position.copy(pos);
  if(!P.name||!P.tipsShown)openLemari(true);else startPlay()}
@@ -5535,8 +5535,21 @@ function jjBar(){var el=$("mnJJ");if(!el)return;if(CL){el.innerHTML="";return}va
   var g=$("jjGanti");if(g)g.onclick=function(){openJJ(true)};var a=$("jjAjak");if(a)a.onclick=jjShare;var pkBtn=$("jjPekan");if(pkBtn)pkBtn.onclick=function(){if(window.zvOpenPekan)window.zvOpenPekan()};if(J)jjLoad(J.id,null,true)}
 setTimeout(function(){try{if(JJ&&!CL){document.body.classList.toggle("jjpaud",JJ==="paud");var pb=$("packbar"),n=0;data.mapel.forEach(function(m){n+=m.soal.length});pb.style.display="block";pb.innerHTML="🎒 Jenjang: <b>"+esc(jjInfo(JJ).nama)+"</b> • <b>Pekan 1 (11–15 Jan 2027)</b><br><small>"+data.mapel.length+" gedung mapel • "+n+" soal • materi & level otomatis</small>"}var q=new URLSearchParams(location.search).get("j");if(q&&jjInfo(q)&&jjInfo(q).ok&&!lsGet("zd2_kelas",null)){lsSet("zv_jjseen",1);if(JJ!==q)jjLoad(q,function(){toast("🎒 Jenjang "+jjInfo(q).nama+" dipilih. Tekan ▶ Main Sekarang!",4500)},false)}}catch(e){}},1200);
 /* 🎮 menu "Main Sekarang": pilih mode */
-function openMain(){if(ARENA||WAIT||DROP||LOBI){toast("Selesaikan dulu lomba atau tantangan yang sedang berjalan.",3000);return}if(!JJ&&!CL&&!lsGet("zv_jjseen",0)&&lsGet("zv_soal_src","")!=="guru"){openJJ(true);return}jjBar();$("mnUlang").innerHTML=belUlangHTML();$("ovMain").classList.add("show");if(mode==="play")setMode("menu")}
-function quickEnter(){if(mode!=="landing")return;$("landing").classList.add("hide");if(!P.name)P.name="Pemain";if(!avatar)rebuildAvatar();avatar.visible=true;pos.set(CUR.spawn[0],CUR.spawn[1],CUR.spawn[2]);$("hud").classList.add("show");hud();setMode("play")}
+function zvNeedStudentName(){
+  try{
+    var n=(window.zvPobj&&window.zvPobj().name)?String(window.zvPobj().name).trim():"";
+    if(!n) return true;
+    if(window.zvPinHas&&window.zvPinHas(n) && window.zvPinIsUnlocked && !window.zvPinIsUnlocked(n)) return true;
+    return false;
+  }catch(e){ return false; }
+}
+function zvAskPickFirst(){
+  try{toast("Pilih namamu dulu di daftar Kelas 3B, lalu masukkan PIN ya.",3500);}catch(e){}
+  try{var b=document.getElementById("pickBox"); if(b){b.scrollIntoView({behavior:"smooth",block:"center"}); b.style.boxShadow="0 0 0 4px #fde047"; setTimeout(function(){b.style.boxShadow="";},1800);} }catch(e){}
+  try{var sel=document.getElementById("pickSiswa"); if(sel) sel.focus();}catch(e){}
+}
+function openMain(){if(zvNeedStudentName()){zvAskPickFirst();return}if(ARENA||WAIT||DROP||LOBI){toast("Selesaikan dulu lomba atau tantangan yang sedang berjalan.",3000);return}if(!JJ&&!CL&&!lsGet("zv_jjseen",0)&&lsGet("zv_soal_src","")!=="guru"){openJJ(true);return}jjBar();$("mnUlang").innerHTML=belUlangHTML();$("ovMain").classList.add("show");if(mode==="play")setMode("menu")}
+function quickEnter(){if(mode!=="landing")return;if(zvNeedStudentName()){zvAskPickFirst();return}$("landing").classList.add("hide");if(!P.name)P.name="Pemain";if(!avatar)rebuildAvatar();avatar.visible=true;pos.set(CUR.spawn[0],CUR.spawn[1],CUR.spawn[2]);$("hud").classList.add("show");hud();setMode("play")}
 /* latihan solo Jatuh Bangun / Jembatan Juara (tidak dinilai) */
 function startLatihan(kind,m){var id=900000+Math.floor(Math.random()*90000),now=srv();
  var t={id:id,lat:true,judul:(kind==="arena"?"Jatuh Bangun":"Jembatan Juara")+" • "+m.nama,mapel:m.id,mapel_nama:m.nama,jumlah:kind==="arena"?8:6,acak:1,hasil:1,serentak:1,jenis:kind};
