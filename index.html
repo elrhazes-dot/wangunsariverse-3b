@@ -649,6 +649,7 @@ window.zvPinIsUnlocked=function(name){var k=window.zvPinKey(name); var m=window.
 window.zvPinMarkUnlocked=function(name){var k=window.zvPinKey(name); var m=window.zvPinUnlockedGet(); m[k]=Date.now(); window.zvPinUnlockedSet(m);};
 window.zvPinHas=function(name){var k=window.zvPinKey(name); return !!(window.ZV_STUDENT_PIN_HASH&&window.ZV_STUDENT_PIN_HASH[k]);};
 window.zvPinRevertPick=function(prevName){
+  try{ window.zvPinPending=null; }catch(e){}
   try{
     var sel=document.getElementById('pickSiswa'); if(!sel) return;
     var want=prevName||'';
@@ -668,13 +669,31 @@ window.zvPinClose=function(ok){
   var cb=m._cb; m._cb=null; m._name='';
   if(typeof cb==='function') cb(!!ok);
 };
-window.zvPinAsk=function(name, cb){
+window.zvPinPending=null;
+window.zvPinFlushPending=function(){
+  try{
+    var p=window.zvPinPending;
+    if(!p) return;
+    if(document.body.classList.contains('show-rot')) return;
+    window.zvPinPending=null;
+    if(typeof p==='function'){ p(); } else { window.zvPinAsk(p.name,p.cb,true); }
+  }catch(e){}
+};
+window.zvPinRunOrDefer=function(fn){
+  try{
+    if(document.body.classList.contains('show-rot')){ window.zvPinPending=fn; return true; }
+  }catch(e){}
+  return false;
+};
+window.zvPinAsk=function(name, cb, force){
   try{
     var modal=document.getElementById('pinModal');
     var inp=document.getElementById('pinInput');
     var msg=document.getElementById('pinMsg');
     var nm=document.getElementById('pinName');
     if(!modal||!inp){ cb(false); return; }
+    // Kalau HP masih portrait (layar "putar HP" lagi tampil), tunda PIN sampai landscape.
+    if(!force && window.zvPinRunOrDefer(function(){ window.zvPinAsk(name,cb,true); })) return;
     modal._cb=cb; modal._name=name;
     if(nm) nm.textContent=name;
     if(msg){ msg.textContent='Masukkan PIN 4 angka kamu.'; msg.className='pin-msg'; }
@@ -1421,7 +1440,9 @@ window.__SISWA_PICK=function(v){
         modal._name='__guru_manual__';
         if(nm) nm.textContent='Guru (nama manual)';
         if(msg2){ msg2.textContent='Masukkan PIN guru untuk pakai nama manual.'; msg2.className='pin-msg'; }
-        inp.value=''; modal.classList.add('show'); modal.setAttribute('aria-hidden','false'); setTimeout(function(){try{inp.focus();}catch(e){}},60);
+        var showGuruPin=function(){ inp.value=''; modal.classList.add('show'); modal.setAttribute('aria-hidden','false'); setTimeout(function(){try{inp.focus();}catch(e){}},60); };
+        if(window.zvPinRunOrDefer ? window.zvPinRunOrDefer(showGuruPin) : false) return;
+        showGuruPin();
       })();
       return;
     }
@@ -8809,6 +8830,26 @@ function zvCheckOrient(){
     var touchy = (typeof isTouch!=='undefined' && isTouch) || ('ontouchstart' in window) || (navigator.maxTouchPoints>0);
     var show = portrait && (touchy || small);
     document.body.classList.toggle('show-rot', !!show);
+    if(show){
+      try{
+        var pm=document.getElementById('pinModal');
+        if(pm && pm.classList.contains('show') && pm._name && pm._cb){
+          var _n=pm._name, _c=pm._cb, _t=(document.getElementById('pinName')||{}).textContent||_n, _m=(document.getElementById('pinMsg')||{}).textContent||'';
+          window.zvPinPending=function(){
+            var modal=document.getElementById('pinModal'); var inp=document.getElementById('pinInput'); var msg=document.getElementById('pinMsg'); var nm=document.getElementById('pinName');
+            if(!modal||!inp){ _c(false); return; }
+            modal._cb=_c; modal._name=_n;
+            if(nm) nm.textContent=_t;
+            if(msg){ msg.textContent=_m||'Masukkan PIN 4 angka kamu.'; msg.className='pin-msg'; }
+            inp.value=''; modal.classList.add('show'); modal.setAttribute('aria-hidden','false');
+            setTimeout(function(){ try{inp.focus();}catch(e){} }, 60);
+          };
+          pm.classList.remove('show'); pm.setAttribute('aria-hidden','true');
+        }
+      }catch(_){ }
+    } else {
+      try{ window.zvPinFlushPending && window.zvPinFlushPending(); }catch(_){}
+    }
   }catch(e){}
 }
 async function zvLockLandscape(){
