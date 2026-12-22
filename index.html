@@ -679,9 +679,13 @@ window.zvPinFlushPending=function(){
     if(typeof p==='function'){ p(); } else { window.zvPinAsk(p.name,p.cb,true); }
   }catch(e){}
 };
-window.zvPinRunOrDefer=function(fn){
+window.zvPinRunOrDefer=function(fn,name){
   try{
-    if(document.body.classList.contains('show-rot')){ window.zvPinPending=fn; return true; }
+    if(document.body.classList.contains('show-rot')){
+      window.zvPinPending=fn;
+      try{ if(name) window.zvPinPending._zvName=name; }catch(_){ }
+      return true;
+    }
   }catch(e){}
   return false;
 };
@@ -693,7 +697,11 @@ window.zvPinAsk=function(name, cb, force){
     var nm=document.getElementById('pinName');
     if(!modal||!inp){ cb(false); return; }
     // Kalau HP masih portrait (layar "putar HP" lagi tampil), tunda PIN sampai landscape.
-    if(!force && window.zvPinRunOrDefer(function(){ window.zvPinAsk(name,cb,true); })) return;
+    if(!force && window.zvPinRunOrDefer(function(){ window.zvPinAsk(name,cb,true); }, name)){
+      try{ var pm=document.getElementById('pickMsg'); if(pm) pm.textContent='Nama sudah dipilih. Putar HP ke landscape dulu ya ? popup PIN bakal muncul otomatis.'; }catch(_){ }
+      try{ if(typeof toast==='function') toast('Putar HP ke landscape dulu ya, nanti popup PIN muncul otomatis.',3000); }catch(_){ }
+      return;
+    }
     modal._cb=cb; modal._name=name;
     if(nm) nm.textContent=name;
     if(msg){ msg.textContent='Masukkan PIN 4 angka kamu.'; msg.className='pin-msg'; }
@@ -734,16 +742,16 @@ window.zvPinCheck=function(){
 window.zvPinEnsure=function(name, onOk, onCancel){
   var k=window.zvPinKey(name);
   var cur=window.zvPinKey((window.zvPobj()&&window.zvPobj().name)||'');
-  // same as current session on this device, or already unlocked on this device
   if(!name) { if(onCancel) onCancel(); return; }
-  if(k===cur || window.zvPinIsUnlocked(name) || !window.zvPinHas(name)){
-    // if name not in known list (no hash) but is a known class name we still block; but zvPinHas covers known.
-    if(!window.zvPinHas(name)){
-      // unknown name not in PIN list: only allow if it's the already-current local profile name (handled) else block
-      if(k!==cur){ if(onCancel) onCancel(); else {} return; }
-    }
-    if(onOk) onOk(); return;
+  // Sudah pernah unlock di perangkat ini -> boleh.
+  if(window.zvPinIsUnlocked(name)){ if(onOk) onOk(); return; }
+  // Nama tidak ada di daftar PIN kelas.
+  if(!window.zvPinHas(name)){
+    // izinkan hanya jika ini profil lokal yang memang sedang aktif
+    if(k && k===cur){ if(onOk) onOk(); return; }
+    if(onCancel) onCancel(); return;
   }
+  // Nama siswa kelas ada di daftar tapi belum unlock -> wajib PIN (meski namanya sudah "tersimpan").
   window.zvPinAsk(name, function(ok){ if(ok){ if(onOk) onOk(); } else { if(onCancel) onCancel(); } });
 };
 document.addEventListener('DOMContentLoaded', function(){
@@ -1441,7 +1449,7 @@ window.__SISWA_PICK=function(v){
         if(nm) nm.textContent='Guru (nama manual)';
         if(msg2){ msg2.textContent='Masukkan PIN guru untuk pakai nama manual.'; msg2.className='pin-msg'; }
         var showGuruPin=function(){ inp.value=''; modal.classList.add('show'); modal.setAttribute('aria-hidden','false'); setTimeout(function(){try{inp.focus();}catch(e){}},60); };
-        if(window.zvPinRunOrDefer ? window.zvPinRunOrDefer(showGuruPin) : false) return;
+        if(window.zvPinRunOrDefer ? window.zvPinRunOrDefer(showGuruPin,'__guru_manual__') : false) return;
         showGuruPin();
       })();
       return;
@@ -5565,6 +5573,42 @@ function zvNeedStudentName(){
   }catch(e){ return false; }
 }
 function zvAskPickFirst(){
+  try{
+    var pendingName = '';
+    var hasPending = false;
+    try{
+      var p=window.zvPinPending;
+      if(p){ hasPending=true; if(typeof p==='object' && p.name) pendingName=p.name; if(typeof p==='function' && p._zvName) pendingName=p._zvName; }
+    }catch(_){ }
+    var sel=document.getElementById("pickSiswa");
+    var selVal=sel?String(sel.value||''):'';
+    if(selVal==='__lain__') selVal='';
+    var n=pendingName || ((window.zvPobj&&window.zvPobj().name)?String(window.zvPobj().name).trim():"") || selVal;
+    if(n && window.zvPinHas && window.zvPinHas(n) && !(window.zvPinIsUnlocked && window.zvPinIsUnlocked(n))){
+      // Kalau ada PIN yang tertunda: kalau sudah landscape, tampilkan sekarang; kalau masih portrait, tunggu.
+      if(hasPending){
+        var stillPortrait=false;
+        try{ stillPortrait = document.body.classList.contains('show-rot'); }catch(_){ }
+        if(!stillPortrait){
+          try{ window.zvPinFlushPending && window.zvPinFlushPending(); }catch(_){ }
+          return;
+        }
+        try{toast("Putar HP ke landscape dulu ya, habis itu popup PIN bakal muncul otomatis.",3200);}catch(_){ }
+        try{var msg=document.getElementById('pickMsg'); if(msg) msg.textContent='Nama sudah dipilih ('+n+'). Putar HP ke landscape dulu untuk masukin PIN.';}catch(_){ }
+        return;
+      }
+      // Nama sudah dipilih tapi PIN belum masuk -> minta PIN (akan ditunda kalau masih portrait).
+      window.zvPinEnsure(n, function(){
+        try{ zvSwitchPlayer(n); }catch(_){ }
+        try{ var l=document.getElementById('lName'); if(l){l.value=n;try{l.dispatchEvent(new Event('input',{bubbles:true}));}catch(e){}} }catch(_){ }
+        try{ var ls=document.getElementById('lSiswa'); if(ls){ls.value=n;} }catch(_){ }
+        try{ var msg=document.getElementById('pickMsg'); if(msg){msg.textContent='Dipilih: '+n;} }catch(_){ }
+        try{ if(typeof toast==='function'){toast('PIN oke, '+n+'. Tap Main Sekarang ya.',2600);} }catch(_){ }
+        try{ if(typeof zvRankRender==='function') zvRankRender(); }catch(_){ }
+      }, function(){ /* batal / masih ditunda */ });
+      return;
+    }
+  }catch(e){}
   try{toast("Pilih namamu dulu di daftar Kelas 3B, lalu masukkan PIN ya.",3500);}catch(e){}
   try{var b=document.getElementById("pickBox"); if(b){b.scrollIntoView({behavior:"smooth",block:"center"}); b.style.boxShadow="0 0 0 4px #fde047"; setTimeout(function(){b.style.boxShadow="";},1800);} }catch(e){}
   try{var sel=document.getElementById("pickSiswa"); if(sel) sel.focus();}catch(e){}
@@ -8844,6 +8888,8 @@ function zvCheckOrient(){
             inp.value=''; modal.classList.add('show'); modal.setAttribute('aria-hidden','false');
             setTimeout(function(){ try{inp.focus();}catch(e){} }, 60);
           };
+          window.zvPinPending._zvName=_n;
+          pm._cb=null;
           pm.classList.remove('show'); pm.setAttribute('aria-hidden','true');
         }
       }catch(_){ }
